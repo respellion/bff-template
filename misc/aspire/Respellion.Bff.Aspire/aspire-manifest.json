@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json.schemastore.org/aspire-8.0.json",
+  "resources": {
+    "cache": {
+      "type": "container.v0",
+      "connectionString": "{cache.bindings.tcp.host}:{cache.bindings.tcp.port},password={cache-password.value}",
+      "image": "docker.io/library/redis:7.4",
+      "entrypoint": "/bin/sh",
+      "args": [
+        "-c",
+        "redis-server --requirepass $REDIS_PASSWORD"
+      ],
+      "env": {
+        "REDIS_PASSWORD": "{cache-password.value}"
+      },
+      "bindings": {
+        "tcp": {
+          "scheme": "tcp",
+          "protocol": "tcp",
+          "transport": "tcp",
+          "targetPort": 6379
+        }
+      }
+    },
+    "postgres-server": {
+      "type": "container.v0",
+      "connectionString": "Host={postgres-server.bindings.tcp.host};Port={postgres-server.bindings.tcp.port};Username=postgres;Password={postgres-server-password.value}",
+      "image": "docker.io/library/postgres:17.5",
+      "env": {
+        "POSTGRES_HOST_AUTH_METHOD": "scram-sha-256",
+        "POSTGRES_INITDB_ARGS": "--auth-host=scram-sha-256 --auth-local=scram-sha-256",
+        "POSTGRES_USER": "postgres",
+        "POSTGRES_PASSWORD": "{postgres-server-password.value}"
+      },
+      "bindings": {
+        "tcp": {
+          "scheme": "tcp",
+          "protocol": "tcp",
+          "transport": "tcp",
+          "targetPort": 5432
+        }
+      }
+    },
+    "weatherforecast-db": {
+      "type": "value.v0",
+      "connectionString": "{postgres-server.connectionString};Database=weatherforecast-db"
+    },
+    "cosmos-db-server": {
+      "type": "azure.bicep.v0",
+      "connectionString": "{cosmos-db-server.outputs.connectionString}",
+      "path": "cosmos-db-server.module.bicep"
+    },
+    "traffic-db": {
+      "type": "value.v0",
+      "connectionString": "AccountEndpoint={cosmos-db-server.outputs.connectionString};Database=traffic-db"
+    },
+    "entries": {
+      "type": "value.v0",
+      "connectionString": "AccountEndpoint={cosmos-db-server.outputs.connectionString};Database=traffic-db;Container=entries"
+    },
+    "weather-api": {
+      "type": "project.v0",
+      "path": "../../../src/backend/Respellion.WeatherForecast.API/Respellion.WeatherForecast.API.csproj",
+      "env": {
+        "OTEL_DOTNET_EXPERIMENTAL_OTLP_EMIT_EXCEPTION_LOG_ATTRIBUTES": "true",
+        "OTEL_DOTNET_EXPERIMENTAL_OTLP_EMIT_EVENT_LOG_ATTRIBUTES": "true",
+        "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory",
+        "ASPNETCORE_FORWARDEDHEADERS_ENABLED": "true",
+        "HTTP_PORTS": "{weather-api.bindings.http.targetPort}",
+        "ConnectionStrings__cache": "{cache.connectionString}",
+        "ConnectionStrings__weatherforecast-db": "{weatherforecast-db.connectionString}"
+      },
+      "bindings": {
+        "http": {
+          "scheme": "http",
+          "protocol": "tcp",
+          "transport": "http"
+        },
+        "https": {
+          "scheme": "https",
+          "protocol": "tcp",
+          "transport": "http"
+        }
+      }
+    },
+    "traffic-api": {
+      "type": "project.v0",
+      "path": "../../../src/backend/Respellion.Traffic.API/Respellion.Traffic.API.csproj",
+      "env": {
+        "OTEL_DOTNET_EXPERIMENTAL_OTLP_EMIT_EXCEPTION_LOG_ATTRIBUTES": "true",
+        "OTEL_DOTNET_EXPERIMENTAL_OTLP_EMIT_EVENT_LOG_ATTRIBUTES": "true",
+        "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory",
+        "ASPNETCORE_FORWARDEDHEADERS_ENABLED": "true",
+        "HTTP_PORTS": "{traffic-api.bindings.http.targetPort}",
+        "ConnectionStrings__cache": "{cache.connectionString}",
+        "ConnectionStrings__entries": "{entries.connectionString}"
+      },
+      "bindings": {
+        "http": {
+          "scheme": "http",
+          "protocol": "tcp",
+          "transport": "http"
+        },
+        "https": {
+          "scheme": "https",
+          "protocol": "tcp",
+          "transport": "http"
+        }
+      }
+    },
+    "portal": {
+      "type": "executable.v0",
+      "workingDirectory": "../../../src/frontend/portal",
+      "command": "npm",
+      "args": [
+        "run",
+        "dev"
+      ],
+      "env": {
+        "NODE_ENV": "development",
+        "BROWSER": "none",
+        "VITE_PORT": "{portal.bindings.http.targetPort}"
+      },
+      "bindings": {
+        "http": {
+          "scheme": "http",
+          "protocol": "tcp",
+          "transport": "http",
+          "targetPort": 8000,
+          "external": true
+        }
+      }
+    },
+    "bff": {
+      "type": "project.v0",
+      "path": "../../../src/backend/Respellion.Web.Bff/Respellion.Web.Bff.csproj",
+      "env": {
+        "OTEL_DOTNET_EXPERIMENTAL_OTLP_EMIT_EXCEPTION_LOG_ATTRIBUTES": "true",
+        "OTEL_DOTNET_EXPERIMENTAL_OTLP_EMIT_EVENT_LOG_ATTRIBUTES": "true",
+        "OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY": "in_memory",
+        "ASPNETCORE_FORWARDEDHEADERS_ENABLED": "true",
+        "HTTP_PORTS": "{bff.bindings.http.targetPort}",
+        "services__weather-api__http__0": "{weather-api.bindings.http.url}",
+        "services__weather-api__https__0": "{weather-api.bindings.https.url}",
+        "services__traffic-api__http__0": "{traffic-api.bindings.http.url}",
+        "services__traffic-api__https__0": "{traffic-api.bindings.https.url}",
+        "services__portal__http__0": "{portal.bindings.http.url}"
+      },
+      "bindings": {
+        "http": {
+          "scheme": "http",
+          "protocol": "tcp",
+          "transport": "http",
+          "external": true
+        },
+        "https": {
+          "scheme": "https",
+          "protocol": "tcp",
+          "transport": "http",
+          "external": true
+        }
+      }
+    },
+    "cosmos-db-server-roles": {
+      "type": "azure.bicep.v0",
+      "path": "cosmos-db-server-roles.module.bicep",
+      "params": {
+        "cosmos_db_server_outputs_name": "{cosmos-db-server.outputs.name}",
+        "principalId": ""
+      }
+    },
+    "cache-password": {
+      "type": "parameter.v0",
+      "value": "{cache-password.inputs.value}",
+      "inputs": {
+        "value": {
+          "type": "string",
+          "secret": true,
+          "default": {
+            "generate": {
+              "minLength": 22,
+              "special": false
+            }
+          }
+        }
+      }
+    },
+    "postgres-server-password": {
+      "type": "parameter.v0",
+      "value": "{postgres-server-password.inputs.value}",
+      "inputs": {
+        "value": {
+          "type": "string",
+          "secret": true,
+          "default": {
+            "generate": {
+              "minLength": 22
+            }
+          }
+        }
+      }
+    }
+  }
+}
